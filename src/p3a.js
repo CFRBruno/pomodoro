@@ -5,7 +5,7 @@ const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;'
 const LS='foco.v1';
 const uid=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,7);
 const newSession=(tasks=[])=>({id:uid(),createdAt:Date.now(),endedAt:null,focusMin:0,tasks,notes:'',focusTask:null});
-const DEF=()=>({settings:{theme:'ember',total:150,periods:5,decay:10,breakAuto:true,brk:10,longBreak:20,volume:.5,sound:'sino',repeat:true,timeline:true,custom:null,autoSetup:true,customCursor:true,noCtx:true,typeSound:true},sessions:[],log:[],cur:newSession(),timer:null});
+const DEF=()=>({settings:{theme:'ember',total:150,periods:5,decay:10,breakAuto:true,brk:10,longBreak:20,volume:.5,sound:'sino',repeat:true,timeline:true,custom:null,autoSetup:true,customCursor:true,noCtx:true},sessions:[],log:[],cur:newSession(),timer:null});
 let S;
 try{S=JSON.parse(localStorage.getItem(LS)||'null')}catch(e){S=null}
 if(!S||!S.settings){S=DEF()}else{const d=DEF();S.settings={...d.settings,...S.settings};S.sessions=S.sessions||[];S.log=S.log||[];S.cur=S.cur||d.cur}

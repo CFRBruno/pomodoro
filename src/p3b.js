@@ -2,19 +2,67 @@
 /* ---------- tarefas ---------- */
 const ICO_X='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg>';
 const ICO_OK='<svg viewBox="0 0 24 24"><path d="M5 12l5 5 9-10"/></svg>';
+const ICO_GRIP='<svg viewBox="0 0 24 24" fill="currentColor"><circle cx="9" cy="6" r="1.6"/><circle cx="15" cy="6" r="1.6"/><circle cx="9" cy="12" r="1.6"/><circle cx="15" cy="12" r="1.6"/><circle cx="9" cy="18" r="1.6"/><circle cx="15" cy="18" r="1.6"/></svg>';
+const ICO_ED='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4z"/></svg>';
+let editingId=null,dragId=null,dropTo=null,lastTap={id:null,t:0};
 function renderTasks(){
   const ts=S.cur.tasks;
   $('#tCount').textContent=ts.length?`${ts.filter(t=>t.done).length}/${ts.length}`:'';
-  $('#tasks').innerHTML=ts.length?ts.map(t=>`<div class="task${t.done?' done':''}${S.cur.focusTask===t.id&&!t.done?' on':''}" data-id="${t.id}"><button class="cb${t.done?' on':''}" data-a="done" role="checkbox" aria-checked="${t.done}" aria-label="Concluir">${ICO_OK}</button><button class="t" data-a="focus" title="Definir como tarefa em foco">${esc(t.text)}</button><button class="x" data-a="del" aria-label="Remover tarefa">${ICO_X}</button></div>`).join(''):'<div class="empty">Nenhuma tarefa ainda.</div>';
+  $('#tasks').innerHTML=ts.length?ts.map(t=>`<div class="task${t.done?' done':''}${S.cur.focusTask===t.id&&!t.done?' on':''}" data-id="${t.id}"><button class="grip" data-a="grip" aria-label="Reordenar: arraste, ou use as setas para cima e para baixo" title="Arraste para reordenar">${ICO_GRIP}</button><button class="cb${t.done?' on':''}" data-a="done" role="checkbox" aria-checked="${t.done}" aria-label="Concluir">${ICO_OK}</button>${editingId===t.id?`<input type="text" class="in edit" value="${esc(t.text)}" maxlength="200" aria-label="Editar tarefa" autocomplete="off">`:`<button class="t" data-a="focus" title="Clique: tarefa em foco · duplo clique: editar">${esc(t.text)}</button><button class="x" data-a="edit" aria-label="Editar tarefa" title="Editar">${ICO_ED}</button>`}<button class="x" data-a="del" aria-label="Remover tarefa" title="Remover">${ICO_X}</button></div>`).join(''):'<div class="empty">Nenhuma tarefa ainda.</div>';
+  const inp=$('#tasks .edit');
+  if(inp){
+    attachEmoji(inp);inp.focus();inp.setSelectionRange(inp.value.length,inp.value.length);
+    let fin=false;
+    const end=ok=>{if(fin)return;fin=true;const id=editingId,v=inp.value.trim();editingId=null;if(ok&&v){const t=S.cur.tasks.find(x=>x.id===id);if(t)t.text=v;save()}renderTasks();renderTimer()};
+    inp.addEventListener('keydown',e=>{if(popOpen())return;if(e.key==='Enter'){e.preventDefault();end(true)}else if(e.key==='Escape'){e.preventDefault();end(false)}});
+    inp.addEventListener('blur',()=>setTimeout(()=>end(true),150));
+  }
 }
-$('#tasks').addEventListener('click',e=>{
-  const row=e.target.closest('.task'),a=e.target.closest('[data-a]')?.dataset.a;if(!row||!a)return;
+function moveTask(id,targetId,before){
+  const ts=S.cur.tasks,from=ts.findIndex(t=>t.id===id);if(from<0||id===targetId)return;
+  const [t]=ts.splice(from,1);let to=ts.findIndex(x=>x.id===targetId);if(to<0){ts.splice(from,0,t);return}
+  ts.splice(before?to:to+1,0,t);save();renderTasks();
+}
+function shiftTask(id,d){
+  const ts=S.cur.tasks,i=ts.findIndex(t=>t.id===id),k=i+d;if(i<0||k<0||k>=ts.length)return;
+  [ts[i],ts[k]]=[ts[k],ts[i]];save();renderTasks();$(`#tasks [data-id="${id}"] .grip`)?.focus();
+}
+const tasksEl=$('#tasks');
+tasksEl.addEventListener('click',e=>{
+  const row=e.target.closest('.task'),a=e.target.closest('[data-a]')?.dataset.a;if(!row||!a||a==='grip')return;
   const ts=S.cur.tasks,i=ts.findIndex(t=>t.id===row.dataset.id);if(i<0)return;
   if(a==='done'){ts[i].done=!ts[i].done;if(S.cur.focusTask===ts[i].id&&ts[i].done)S.cur.focusTask=null}
-  else if(a==='focus'){S.cur.focusTask=S.cur.focusTask===ts[i].id?null:ts[i].id}
+  else if(a==='focus'){
+    const now=Date.now();
+    if(lastTap.id===ts[i].id&&now-lastTap.t<400){lastTap={id:null,t:0};editingId=ts[i].id;renderTasks();return}
+    lastTap={id:ts[i].id,t:now};S.cur.focusTask=ts[i].id;
+  }
+  else if(a==='edit'){editingId=ts[i].id;renderTasks();return}
   else if(a==='del'){if(S.cur.focusTask===ts[i].id)S.cur.focusTask=null;ts.splice(i,1)}
   save();renderTasks();renderTimer();
 });
+tasksEl.addEventListener('keydown',e=>{
+  const g=e.target.closest('.grip');if(!g)return;const id=g.closest('.task').dataset.id;
+  if(e.key==='ArrowUp'){e.preventDefault();shiftTask(id,-1)}else if(e.key==='ArrowDown'){e.preventDefault();shiftTask(id,1)}
+});
+// arrastar e soltar (pela alça)
+tasksEl.addEventListener('mousedown',e=>{const g=e.target.closest('.grip');if(g)g.closest('.task').draggable=true});
+tasksEl.addEventListener('mouseup',()=>tasksEl.querySelectorAll('.task[draggable=true]').forEach(r=>r.draggable=false));
+tasksEl.addEventListener('dragstart',e=>{
+  const row=e.target.closest('.task');if(!row||!row.draggable){e.preventDefault();return}
+  dragId=row.dataset.id;e.dataTransfer.effectAllowed='move';try{e.dataTransfer.setData('text/plain',dragId)}catch(_){}
+  setTimeout(()=>row.classList.add('dragging'),0);
+});
+const clearDrop=()=>tasksEl.querySelectorAll('.ov-t,.ov-b').forEach(r=>r.classList.remove('ov-t','ov-b'));
+tasksEl.addEventListener('dragover',e=>{
+  if(!dragId)return;e.preventDefault();e.dataTransfer.dropEffect='move';
+  const row=e.target.closest('.task');clearDrop();dropTo=null;
+  if(!row||row.dataset.id===dragId)return;
+  const r=row.getBoundingClientRect(),before=e.clientY<r.top+r.height/2;
+  row.classList.add(before?'ov-t':'ov-b');dropTo={id:row.dataset.id,before};
+});
+tasksEl.addEventListener('drop',e=>{e.preventDefault();if(dragId&&dropTo)moveTask(dragId,dropTo.id,dropTo.before);dragId=null;dropTo=null;clearDrop()});
+tasksEl.addEventListener('dragend',()=>{dragId=null;dropTo=null;clearDrop();tasksEl.querySelectorAll('.dragging').forEach(r=>r.classList.remove('dragging','draggable'));tasksEl.querySelectorAll('.task').forEach(r=>r.draggable=false)});
 $('#newTask').addEventListener('keydown',e=>{
   if(e.key==='Enter'&&!popOpen()){
     const v=e.target.value.trim();if(!v)return;
@@ -138,7 +186,14 @@ attachEmoji(notes);attachEmoji($('#newTask'));
 const caret=$('#caret'),caretI=caret.firstElementChild,mirror=document.createElement('div');
 mirror.setAttribute('aria-hidden','true');document.body.appendChild(mirror);
 const MIRROR_PROPS=['fontFamily','fontSize','fontWeight','fontStyle','lineHeight','letterSpacing','wordSpacing','textTransform','textIndent','tabSize','MozTabSize','paddingTop','paddingRight','paddingBottom','paddingLeft'];
-let caretRaf=0,caretSnap=true,typingT=0;
+let caretRaf=0,caretSnap=true,typingT=0,cx=0,cy=0,tx=0,ty=0,animRaf=0,lastT=0;
+function animCaret(now){
+  animRaf=0;const dt=Math.min(64,Math.max(1,now-(lastT||now-16)));lastT=now;
+  cx+=(tx-cx)*(1-Math.exp(-dt/34));cy+=(ty-cy)*(1-Math.exp(-dt/58));
+  if(Math.abs(tx-cx)<.04)cx=tx;if(Math.abs(ty-cy)<.04)cy=ty;
+  caret.style.transform=`translate3d(${cx}px,${cy}px,0)`;
+  if(cx!==tx||cy!==ty)animRaf=requestAnimationFrame(animCaret);else lastT=0;
+}
 function placeCaret(){
   caretRaf=0;
   if(document.activeElement!==notes||notes.selectionStart!==notes.selectionEnd){caret.classList.add('off');caretSnap=true;return}
@@ -151,14 +206,14 @@ function placeCaret(){
   const x=notes.clientLeft+sp.offsetLeft-notes.scrollLeft,y=notes.clientTop+sp.offsetTop-notes.scrollTop+(lh-h)/2;
   const vis=y>-h&&y<notes.clientHeight;
   caretI.style.height=h+'px';
-  if(caretSnap){caret.classList.add('snap');caret.style.transform=`translate(${x}px,${y}px)`;void caret.offsetWidth;caret.classList.remove('snap');caretSnap=false}
-  else caret.style.transform=`translate(${x}px,${y}px)`;
+  tx=x;ty=y;
+  if(caretSnap){cx=tx;cy=ty;caret.style.transform=`translate3d(${cx}px,${cy}px,0)`;caretSnap=false}
+  else if(!animRaf){lastT=0;animRaf=requestAnimationFrame(animCaret)}
   caret.classList.toggle('off',!vis);
 }
 function schedCaret(){if(!caretRaf)caretRaf=requestAnimationFrame(placeCaret)}
 function caretTyping(){
   caret.classList.add('typing');clearTimeout(typingT);typingT=setTimeout(()=>caret.classList.remove('typing'),650);
-  caretI.classList.remove('bump');void caretI.offsetWidth;caretI.classList.add('bump');
 }
 notes.addEventListener('input',()=>{caretTyping();schedCaret()});
 notes.addEventListener('focus',()=>{caretSnap=true;schedCaret()});
@@ -168,29 +223,6 @@ notes.addEventListener('scroll',()=>{caretSnap=true;schedCaret()});
 document.addEventListener('selectionchange',()=>{if(document.activeElement===notes)schedCaret()});
 addEventListener('resize',()=>{caretSnap=true;schedCaret()});
 if(window.ResizeObserver)new ResizeObserver(()=>{caretSnap=true;schedCaret()}).observe(notes);
-
-/* ---------- som de digitação (bem suave) ---------- */
-let noiseBuf=null;
-function keyTick(kind){
-  if(!S.settings.typeSound)return;const c=ac();if(!c)return;const t=c.currentTime;
-  const vol=.05+S.settings.volume*.07;
-  const o=c.createOscillator(),g=c.createGain(),f=c.createBiquadFilter();
-  const base=kind==='space'?150:kind==='back'?190:kind==='enter'?130:230+Math.random()*50;
-  o.type='triangle';o.frequency.setValueAtTime(base*2.1,t);o.frequency.exponentialRampToValueAtTime(base,t+.035);
-  f.type='lowpass';f.frequency.value=1500;
-  g.gain.setValueAtTime(.0001,t);g.gain.linearRampToValueAtTime(vol,t+.003);g.gain.exponentialRampToValueAtTime(.0001,t+.07);
-  o.connect(f);f.connect(g);g.connect(c.destination);o.start(t);o.stop(t+.09);
-  if(!noiseBuf){noiseBuf=c.createBuffer(1,Math.floor(c.sampleRate*.02),c.sampleRate);const d=noiseBuf.getChannelData(0);for(let i=0;i<d.length;i++)d[i]=(Math.random()*2-1)*(1-i/d.length)}
-  const n=c.createBufferSource(),bp=c.createBiquadFilter(),ng=c.createGain();n.buffer=noiseBuf;bp.type='bandpass';bp.frequency.value=2200;ng.gain.value=vol*.45;
-  n.connect(bp);bp.connect(ng);ng.connect(c.destination);n.start(t);
-}
-function typeKey(e){
-  if(e.repeat&&e.key!=='Backspace')return;if(e.ctrlKey||e.metaKey||e.altKey)return;
-  if(e.key.length===1)keyTick(e.key===' '?'space':'key');
-  else if(e.key==='Backspace'||e.key==='Delete')keyTick('back');
-  else if(e.key==='Enter'||e.key==='Tab')keyTick('enter');
-}
-notes.addEventListener('keydown',typeKey);$('#newTask').addEventListener('keydown',typeKey);
 
 /* ---------- cursor do mouse personalizado + menu do botão direito ---------- */
 const CUR={ember:['#C4552D','#2A1614','#F4E9DC'],zen:['#b03a2e','#2b2a28','#f6f1e6'],peach:['#FF6B5B','#3a2f2a','#FFF8F0'],night:['#FFB547','#EDEFF5','#1B1F2B']};
