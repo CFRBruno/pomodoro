@@ -70,8 +70,8 @@ function bindSettings(){
     st.custom=arr;st.total=arr.reduce((a,b)=>a+b,0);st.periods=arr.length;refresh();
   });
   const rc=q('#bRecalc');if(rc)rc.onclick=()=>{st.custom=null;const[n,d]=nearestValid(clamp(M5(st.total),30,240),st.periods,st.decay);st.total=clamp(M5(st.total),30,240);st.periods=n;st.decay=d;refresh()};
-  q('#bReset').onclick=()=>{if((T.status==='running'||T.status==='paused')&&!confirm('Reiniciar o timer? O bloco em andamento será descartado.'))return;tReset();renderPanel();toast('Timer reiniciado.')};
-  q('#bNew').onclick=()=>{newSessionClick();renderPanel()};
+  q('#bReset').onclick=async()=>{const r=await askBox({title:'Reiniciar o timer?',text:'O timer volta para o bloco 1 com as configurações atuais. O bloco em andamento é descartado. Tarefas e anotações são mantidas.',ok:'Reiniciar timer'});if(!r.ok)return;tReset();renderPanel();toast('Timer reiniciado.')};
+  q('#bNew').onclick=async()=>{await newSessionClick();if(panelKind==='set')renderPanel()};
   panel.querySelectorAll('[data-sound]').forEach(b=>b.onclick=()=>{st.sound=b.dataset.sound;save();playSound(st.sound,st.volume);renderPanel()});
   const v=q('#sVol');v.oninput=()=>{q('#oVol').textContent=Math.round(v.value*100)+'%'};v.onchange=()=>{st.volume=+v.value;save();playSound(st.sound,st.volume)};
   q('#bTest').onclick=()=>{ac();playSound(st.sound,st.volume)};
@@ -81,8 +81,8 @@ function bindSettings(){
   q('#optRep').onchange=e=>{st.repeat=e.target.checked;save()};
   q('#bExp').onclick=()=>{const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([JSON.stringify(S,null,1)],{type:'application/json'}));a.download='foco-backup-'+key(new Date())+'.json';a.click()};
   q('#bImp').onclick=()=>q('#fImp').click();
-  q('#fImp').onchange=e=>{const f=e.target.files[0];if(!f)return;f.text().then(t=>{try{const d=JSON.parse(t);if(!d.settings||!d.cur)throw 0;if(!confirm('Substituir todos os dados atuais pelo backup?'))return;localStorage.setItem(LS,JSON.stringify(d));location.reload()}catch(_){toast('Arquivo inválido.')}})};
-  q('#bWipe').onclick=()=>{if(confirm('Apagar todas as sessões, tarefas, notas e estatísticas deste navegador?')){localStorage.removeItem(LS);location.reload()}};
+  q('#fImp').onchange=e=>{const f=e.target.files[0];if(!f)return;f.text().then(async t=>{let d;try{d=JSON.parse(t);if(!d.settings||!d.cur)throw 0}catch(_){toast('Arquivo inválido.');return}const r=await askBox({title:'Importar backup?',text:'Os dados atuais serão substituídos pelos do arquivo.',ok:'Importar'});if(r.ok){localStorage.setItem(LS,JSON.stringify(d));location.reload()}})};
+  q('#bWipe').onclick=async()=>{const r=await askBox({title:'Apagar tudo?',text:'Todas as sessões, tarefas, notas e estatísticas deste navegador serão apagadas. Isso não pode ser desfeito.',ok:'Apagar tudo'});if(r.ok){localStorage.removeItem(LS);location.reload()}};
 }
 
 /* --- estatísticas --- */
@@ -134,7 +134,7 @@ function bindHist(){
   panel.querySelectorAll('[data-s]').forEach(b=>b.onclick=()=>{openSess=openSess===b.dataset.s?null:b.dataset.s;renderPanel()});
   panel.querySelectorAll('[data-copy]').forEach(b=>b.onclick=()=>{navigator.clipboard?.writeText(find(b.dataset.copy).notes).then(()=>toast('Notas copiadas.'),()=>toast('Não foi possível copiar.'))});
   panel.querySelectorAll('[data-reuse]').forEach(b=>b.onclick=()=>{const s=find(b.dataset.reuse),n=s.tasks.filter(t=>!t.done).map(t=>({id:uid(),text:t.text,done:false}));S.cur.tasks.push(...n);save();renderTasks();toast(n.length+' tarefa(s) trazida(s).')});
-  panel.querySelectorAll('[data-del]').forEach(b=>b.onclick=()=>{if(confirm('Excluir esta sessão? As estatísticas de minutos são mantidas.')){S.sessions=S.sessions.filter(s=>s.id!==b.dataset.del);openSess=null;save();renderPanel()}});
+  panel.querySelectorAll('[data-del]').forEach(b=>b.onclick=async()=>{const r=await askBox({title:'Excluir esta sessão?',text:'As tarefas e anotações dela serão apagadas. Os minutos continuam nas estatísticas.',ok:'Excluir'});if(r.ok){S.sessions=S.sessions.filter(s=>s.id!==b.dataset.del);openSess=null;save();renderPanel()}});
 }
 
 /* ---------- início ---------- */

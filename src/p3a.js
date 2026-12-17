@@ -81,8 +81,15 @@ function startAlert(){
 }
 ['pointerdown','keydown'].forEach(ev=>addEventListener(ev,()=>{if(loopMaster||loopTimer)stopLoop()},true));
 function logFocus(min){
-  if(min<0.1)return; min=Math.round(min*10)/10;
-  S.log.push({t:Date.now(),m:min}); S.cur.focusMin=Math.round((S.cur.focusMin+min)*10)/10;
+  if(min<0.1)return 0; min=Math.round(min*10)/10;
+  let t=Date.now();while(S.log.some(l=>l.t===t))t++;
+  S.log.push({t,m:min}); S.cur.focusMin=Math.round((S.cur.focusMin+min)*10)/10;return t;
+}
+function undoPhaseLog(i){
+  const ph=T.plan[i];if(!ph||!ph.logT)return 0;
+  const k=S.log.findIndex(l=>l.t===ph.logT);let m=0;
+  if(k>=0){m=S.log[k].m;S.log.splice(k,1);S.cur.focusMin=Math.max(0,Math.round((S.cur.focusMin-m)*10)/10)}
+  delete ph.logT;return m;
 }
 function tStart(){ // idle -> running, await -> próxima fase
   ac(); stopAlert();
@@ -96,18 +103,55 @@ function tPause(){if(T.status!=='running')return;T.rem=remMs();T.status='paused'
 function tSkip(){
   if(T.status==='running'||T.status==='paused'||T.status==='idle'){
     const ph=phase();
-    if(ph.k==='focus'&&T.status!=='idle')logFocus((phaseMs()-remMs())/60000);
+    if(ph.k==='focus'&&T.status!=='idle'){const t=logFocus((phaseMs()-remMs())/60000);if(t)ph.logT=t}
     complete(true);
   }
 }
 function complete(skipped){
   const ph=phase();
-  if(ph.k==='focus'&&!skipped)logFocus(ph.m);
+  if(ph.k==='focus'&&!skipped){const t=logFocus(ph.m);if(t)ph.logT=t}
   const last=T.idx>=T.plan.length-1;
   T.status=last?'finished':'await'; T.endAt=0; T.rem=0;
   commit(); startAlert();
 }
 function tReset(){stopAlert();T=S.timer=freshTimer();commit()}
+const phName=p=>p.k==='focus'?`bloco ${p.n}`:p.k==='long'?'pausa longa':'pausa';
+function prevFocusIdx(){const ph=phase();const t=ph.k==='focus'?T.idx-2:T.idx-1;return t>=0&&T.plan[t]&&T.plan[t].k==='focus'?t:-1}
+async function askRestartBlock(){
+  const ph=phase(),done=(T.status==='await'||T.status==='finished')&&ph.logT,loggedM=done?(S.log.find(l=>l.t===ph.logT)||{m:0}).m:0;
+  const r=await askBox({title:`Reiniciar ${phName(ph)}?`,text:`O tempo volta para ${ph.m}:00 e fica esperando você iniciar.`+(loggedM?` Os ${fmtMin(loggedM)} já registrados deste bloco serão descontados.`:'')+(T.status==='running'||T.status==='paused'?' O progresso atual deste bloco será descartado.':''),ok:'Reiniciar bloco'});
+  if(!r.ok)return;
+  stopAlert();if(done)undoPhaseLog(T.idx);T.status='idle';T.endAt=0;T.rem=0;commit();toast('Bloco reiniciado.');
+}
+async function askBack(){
+  const tg=prevFocusIdx();if(tg<0)return;
+  let m=0;for(let i=tg;i<=T.idx;i++){const p=T.plan[i];if(p&&p.logT)m+=(S.log.find(l=>l.t===p.logT)||{m:0}).m}
+  const r=await askBox({title:`Voltar para o ${phName(T.plan[tg])}?`,text:`O timer volta para o ${phName(T.plan[tg])} (${T.plan[tg].m} min), esperando você iniciar. `+(m?`Os ${fmtMin(m)} de foco registrados desse trecho serão descontados. `:'')+'O que estava em andamento é descartado.',ok:'Voltar'});
+  if(!r.ok)return;
+  stopAlert();for(let i=tg;i<=T.idx;i++)undoPhaseLog(i);T.idx=tg;T.status='idle';T.endAt=0;T.rem=0;commit();toast('Voltou para o '+phName(T.plan[tg])+'.');
+}
+async function askResetSession(){
+  const has=T.plan.some(p=>p.logT);
+  const r=await askBox({title:'Reiniciar a sessão do timer?',text:'O timer volta para o bloco 1, com o plano atual das configurações. Tarefas e anotações são mantidas.',ok:'Reiniciar sessão',check:has?'Descontar dos totais o foco já registrado nesta sessão':null});
+  if(!r.ok)return;
+  if(r.checked)T.plan.forEach((p,i)=>undoPhaseLog(i));
+  tReset();toast('Sessão reiniciada.');
+}
+function askBox({title,text,ok='Confirmar',cancel='Cancelar',check=null}){
+  return new Promise(res=>{
+    const prev=document.activeElement,bd=document.createElement('div');bd.className='dlg-bd';
+    bd.innerHTML=`<div class="dlg card" role="alertdialog" aria-modal="true" aria-labelledby="dlgT" aria-describedby="dlgD"><h2 id="dlgT">${esc(title)}</h2><p id="dlgD">${esc(text)}</p>${check?`<label class="chk"><input type="checkbox" id="dlgC"> ${esc(check)}</label>`:''}<div class="dlg-btns"><button class="btn sm" data-r="0">${esc(cancel)}</button><button class="btn sm p" data-r="1">${esc(ok)}</button></div></div>`;
+    document.body.appendChild(bd);requestAnimationFrame(()=>bd.classList.add('on'));
+    const btns=[...bd.querySelectorAll('button')];btns[0].focus();
+    const close=v=>{document.removeEventListener('keydown',key,true);const c=bd.querySelector('#dlgC');const checked=!!(c&&c.checked);bd.classList.remove('on');setTimeout(()=>bd.remove(),150);try{prev&&prev.focus()}catch(e){}res({ok:v,checked})};
+    const key=e=>{
+      if(e.key==='Escape'){e.preventDefault();e.stopPropagation();close(false)}
+      else if(e.key==='Tab'){const f=[...bd.querySelectorAll('button,input')],i=f.indexOf(document.activeElement);e.preventDefault();f[(i+(e.shiftKey?-1:1)+f.length)%f.length].focus()}
+    };
+    document.addEventListener('keydown',key,true);
+    bd.addEventListener('click',e=>{const b=e.target.closest('[data-r]');if(b)close(b.dataset.r==='1');else if(e.target===bd)close(false)});
+  });
+}
 function tick(){
   if(T.status==='running'&&Date.now()>=T.endAt)complete(false);
   renderTime();
@@ -122,8 +166,10 @@ function archiveSession(keepTimer){
   S.cur=newSession(carry); $('#notes').value='';
   renderTasks();
 }
-function newSessionClick(){
-  if(T.status==='running'||T.status==='paused'){if(!confirm('Encerrar a sessão atual? O foco já feito fica registrado.'))return;if(phase().k==='focus')logFocus((phaseMs()-remMs())/60000)}
+async function newSessionClick(){
+  const r=await askBox({title:'Encerrar a sessão?',text:'A sessão atual vai para o histórico (com tarefas e anotações) e uma nova começa. As tarefas pendentes são trazidas.',ok:'Encerrar e começar outra'});
+  if(!r.ok)return;
+  if(T.status==='running'||T.status==='paused'){if(phase().k==='focus')logFocus((phaseMs()-remMs())/60000)}
   archiveSession();
   tReset();toast('Nova sessão. Tarefas pendentes foram trazidas.');
 }
@@ -147,6 +193,7 @@ function playSound(name,vol,bus){
 
 /* ---------- render: timer ---------- */
 const C=829.38;
+const IC={rs:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5"/></svg>',bk:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M19 20L9 12l10-8z"/><path d="M5 19V5"/></svg>',rr:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12a9 9 0 1 1-3-6.7L21 8"/><path d="M21 3v5h-5"/></svg>'};
 const LBL={focus:'Foco',break:'Pausa',long:'Pausa longa'};
 function renderTimer(){
   const ph=phase(),st=T.status,b=$('#btns');
@@ -166,6 +213,8 @@ function renderTimer(){
   else if(st==='await')h=`<button class="btn p" data-a="start">Iniciar ${nm(nextPh)}</button>`;
   else h=`<button class="btn p" data-a="new">Nova sessão</button>`;
   b.innerHTML=h;
+  const canBack=prevFocusIdx()>=0,canRestart=st!=='idle',canReset=!(T.idx===0&&st==='idle');
+  $('#tools').innerHTML=`<button data-t="restart" ${canRestart?'':'disabled'} title="Reiniciar este bloco">${IC.rs}Reiniciar bloco</button><button data-t="back" ${canBack?'':'disabled'} title="Voltar ao bloco anterior">${IC.bk}Bloco anterior</button><button data-t="reset" ${canReset?'':'disabled'} title="Reiniciar a sessão do timer">${IC.rr}Reiniciar sessão</button>`;
   // linha do tempo
   const tl=$('#tl');tl.hidden=!S.settings.timeline;
   if(S.settings.timeline){
@@ -191,6 +240,7 @@ function updTitle(){
   else if(st==='finished')t='✅ Sessão concluída — foco';
   if(document.title!==t)document.title=t;
 }
+$('#tools').addEventListener('click',e=>{const t=e.target.closest('[data-t]')?.dataset.t;if(t==='restart')askRestartBlock();else if(t==='back')askBack();else if(t==='reset')askResetSession()});
 $('#btns').addEventListener('click',e=>{
   const a=e.target.closest('[data-a]')?.dataset.a;
   if(a==='start')tStart();else if(a==='pause')tPause();else if(a==='skip')tSkip();else if(a==='new')newSessionClick();

@@ -62,6 +62,18 @@ main{display:grid;grid-template-columns:minmax(340px,5fr) 6fr;gap:26px;align-ite
 [data-theme=night] .btn.p{box-shadow:0 0 26px color-mix(in srgb,var(--acc) 35%,transparent)}
 .btn.sm{padding:8px 16px;font-size:14px}
 .btn.ghost{box-shadow:none;background:transparent;border:1px solid var(--line);color:var(--dim)}
+.tools{display:flex;gap:4px;justify-content:center;flex-wrap:wrap;margin-top:16px}
+.tools button{display:inline-flex;align-items:center;gap:6px;padding:6px 10px;border-radius:8px;font-size:12.5px;color:var(--dim);transition:color .2s,background .2s}
+.tools button svg{width:14px;height:14px}
+.tools button:hover:not(:disabled){color:var(--ink);background:color-mix(in srgb,var(--line) 55%,transparent)}
+.tools button:disabled{opacity:.35;cursor:default}
+.dlg-bd{position:fixed;inset:0;z-index:80;background:#0007;display:grid;place-items:center;padding:20px;opacity:0;transition:opacity .15s}
+.dlg-bd.on{opacity:1}
+.dlg{width:min(420px,100%);padding:26px 26px 22px;background:var(--bg);transform:translateY(8px) scale(.98);transition:transform .15s}
+.dlg-bd.on .dlg{transform:none}
+.dlg h2{font-size:20px;margin-bottom:10px}.dlg p{color:var(--dim);font-size:15px;line-height:1.5;margin-bottom:16px}
+.dlg .chk{margin:0 0 16px;font-size:14px}
+.dlg-btns{display:flex;gap:10px;justify-content:flex-end}
 .tl{margin:26px auto 0;max-width:420px}
 .tl .bar{display:flex;gap:4px;align-items:center}
 .seg{height:12px;border-radius:6px;background:var(--focus);opacity:.28}
