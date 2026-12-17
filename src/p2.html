@@ -1,0 +1,36 @@
+<body data-phase="focus">
+<div class="wrap">
+<header>
+ <div class="logo"><i></i>foco</div>
+ <nav>
+  <button class="ib" id="bHist" aria-label="Sessões anteriores" title="Sessões anteriores"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5"/><path d="M12 7v5l3 2"/></svg></button>
+  <button class="ib" id="bStats" aria-label="Estatísticas" title="Estatísticas"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/></svg></button>
+  <button class="ib" id="bSet" aria-label="Configurações" title="Configurações"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3h0a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5h0a1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8v0a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg></button>
+ </nav>
+</header>
+<main>
+ <section class="card timer" aria-label="Timer">
+  <div class="state" id="state" aria-live="polite"></div>
+  <div class="ring"><svg viewBox="0 0 300 300" aria-hidden="true"><circle cx="150" cy="150" r="132" fill="none" stroke="var(--line)" stroke-width="10"/><circle id="arc" cx="150" cy="150" r="132" fill="none" stroke="var(--acc)" stroke-width="10" stroke-linecap="round" stroke-dasharray="829.38" stroke-dashoffset="0" transform="rotate(-90 150 150)"/></svg><div class="time" id="time" role="timer">00:00</div></div>
+  <div class="cur" id="cur"></div>
+  <div class="btns" id="btns"></div>
+  <div class="tl" id="tl"></div>
+ </section>
+ <section class="side">
+  <div class="card pane" id="tasksCard">
+   <h3>Tarefas <small id="tCount"></small></h3>
+   <div id="tasks"></div>
+   <div class="addrow"><input type="text" class="in" id="newTask" placeholder="+ nova tarefa (Enter para adicionar)" autocomplete="off" maxlength="200"></div>
+  </div>
+  <div class="card pane">
+   <h3>Anotações</h3>
+   <textarea class="in" id="notes" placeholder="Escreva aqui…" spellcheck="true"></textarea>
+   <div class="hint"><kbd>Tab</kbd> recua · <kbd>Shift</kbd>+<kbd>Tab</kbd> desfaz · <kbd>:nome</kbd> busca emoji · <kbd>Esc</kbd> e depois <kbd>Tab</kbd> sai do campo</div>
+  </div>
+ </section>
+</main>
+</div>
+<div class="bd" id="bd"></div>
+<aside class="panel" id="panel" role="dialog" aria-modal="true" aria-label="Painel"></aside>
+<div class="pop" id="pop" hidden></div>
+<div class="toast" id="toast" role="status"></div>
