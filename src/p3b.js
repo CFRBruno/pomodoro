@@ -5,10 +5,12 @@ const ICO_OK='<svg viewBox="0 0 24 24"><path d="M5 12l5 5 9-10"/></svg>';
 const ICO_GRIP='<svg viewBox="0 0 24 24" fill="currentColor"><circle cx="9" cy="6" r="1.6"/><circle cx="15" cy="6" r="1.6"/><circle cx="9" cy="12" r="1.6"/><circle cx="15" cy="12" r="1.6"/><circle cx="9" cy="18" r="1.6"/><circle cx="15" cy="18" r="1.6"/></svg>';
 const ICO_ED='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4z"/></svg>';
 let editingId=null,dragId=null,dropTo=null,lastTap={id:null,t:0};
+function dropImg(id){const u=IMGS.get(id);IMGS.delete(id);if(u&&![...IMGS.values()].includes(u))URL.revokeObjectURL(u)}
 function renderTasks(){
   const ts=S.cur.tasks;
   $('#tCount').textContent=ts.length?`${ts.filter(t=>t.done).length}/${ts.length}`:'';
-  $('#tasks').innerHTML=ts.length?ts.map(t=>`<div class="task${t.done?' done':''}${S.cur.focusTask===t.id&&!t.done?' on':''}" data-id="${t.id}"><button class="grip" data-a="grip" aria-label="Reordenar: arraste, ou use as setas para cima e para baixo" title="Arraste para reordenar">${ICO_GRIP}</button><button class="cb${t.done?' on':''}" data-a="done" role="checkbox" aria-checked="${t.done}" aria-label="Concluir">${ICO_OK}</button>${editingId===t.id?`<input type="text" class="in edit" value="${esc(t.text)}" maxlength="200" aria-label="Editar tarefa" autocomplete="off">`:`<button class="t" data-a="focus" title="Clique: tarefa em foco · duplo clique: editar">${esc(t.text)}</button><button class="x" data-a="edit" aria-label="Editar tarefa" title="Editar">${ICO_ED}</button>`}<button class="x" data-a="del" aria-label="Remover tarefa" title="Remover">${ICO_X}</button></div>`).join(''):'<div class="empty">Nenhuma tarefa ainda.</div>';
+  $('#tasks').innerHTML=ts.length?ts.map(t=>`<div class="task${t.done?' done':''}${S.cur.focusTask===t.id&&!t.done?' on':''}" data-id="${t.id}"><button class="grip" data-a="grip" aria-label="Reordenar: arraste, ou use as setas para cima e para baixo" title="Arraste para reordenar">${ICO_GRIP}</button><button class="cb${t.done?' on':''}" data-a="done" role="checkbox" aria-checked="${t.done}" aria-label="Concluir">${ICO_OK}</button>${editingId===t.id?`<input type="text" class="in edit" value="${esc(t.text)}" maxlength="200" aria-label="Editar tarefa" autocomplete="off">`:`<button class="t" data-a="focus" title="Clique: tarefa em foco · duplo clique: editar">${esc(t.text)}</button>${IMGS.has(t.id)?`<button class="thumb" data-a="img" title="Ver imagem" aria-label="Ver imagem vinculada"><img src="${IMGS.get(t.id)}" alt=""></button>`:''}<button class="x" data-a="edit" aria-label="Editar tarefa" title="Editar">${ICO_ED}</button>`}<button class="x" data-a="del" aria-label="Remover tarefa" title="Remover">${ICO_X}</button></div>`).join(''):'<div class="empty">Nenhuma tarefa ainda.</div>';
+  renderImg();
   const inp=$('#tasks .edit');
   if(inp){
     attachEmoji(inp);inp.focus();inp.setSelectionRange(inp.value.length,inp.value.length);
@@ -37,8 +39,9 @@ tasksEl.addEventListener('click',e=>{
     if(lastTap.id===ts[i].id&&now-lastTap.t<400){lastTap={id:null,t:0};editingId=ts[i].id;renderTasks();return}
     lastTap={id:ts[i].id,t:now};S.cur.focusTask=ts[i].id;
   }
+  else if(a==='img'){S.cur.focusTask=ts[i].id;setTab('img')}
   else if(a==='edit'){editingId=ts[i].id;renderTasks();return}
-  else if(a==='del'){if(S.cur.focusTask===ts[i].id)S.cur.focusTask=null;ts.splice(i,1)}
+  else if(a==='del'){if(S.cur.focusTask===ts[i].id)S.cur.focusTask=null;dropImg(ts[i].id);ts.splice(i,1)}
   save();renderTasks();renderTimer();
 });
 tasksEl.addEventListener('keydown',e=>{
@@ -236,3 +239,50 @@ function applyCursor(){
   r.setProperty('--cur-t',svgCur(`<svg xmlns="http://www.w3.org/2000/svg" width="20" height="28" viewBox="0 0 20 28"><path d="M6 3h8M6 25h8M10 3v22" stroke="${b}" stroke-width="4.4" stroke-linecap="round" fill="none"/><path d="M6 3h8M6 25h8M10 3v22" stroke="${a}" stroke-width="2.2" stroke-linecap="round" fill="none"/></svg>`,10,14,'text'));
 }
 addEventListener('contextmenu',e=>{if(S.settings.noCtx)e.preventDefault()});
+
+
+/* ---------- imagens vinculadas às tarefas (só na memória; somem ao recarregar) ---------- */
+function setTab(t){
+  S.settings.notesTab=t;save();
+  $('#paneNotes').hidden=t!=='notes';$('#paneImg').hidden=t!=='img';
+  [['notes','#tabNotes'],['img','#tabImg']].forEach(([k,id])=>{const el=$(id);el.classList.toggle('on',t===k);el.setAttribute('aria-selected',t===k)});
+  renderImg();
+}
+function renderImg(){
+  const f=S.cur.tasks.find(t=>t.id===S.cur.focusTask&&!t.done)||S.cur.tasks.find(t=>t.id===S.cur.focusTask);
+  const has=f&&IMGS.has(f.id);
+  $('#imgDot').hidden=!(has&&S.settings.notesTab!=='img');
+  const box=$('#imgBox');
+  if(S.settings.notesTab!=='img'){return}
+  if(!f)box.innerHTML='<div class="imgph">Clique em uma tarefa para colocá-la <b>em foco</b> e depois cole uma imagem com <b>Ctrl+V</b>.</div>';
+  else if(!has)box.innerHTML=`<div class="imgph">Cole uma imagem com <b>Ctrl+V</b> para vincular a<br><b>${esc(f.text)}</b></div>`;
+  else box.innerHTML=`<figure><img src="${IMGS.get(f.id)}" alt="Imagem da tarefa ${esc(f.text)}" id="imgMain"><figcaption>${esc(f.text)}</figcaption></figure><div class="row2"><button class="btn sm" data-i="zoom">Ampliar</button><button class="btn ghost sm" data-i="del">Remover imagem</button></div>`;
+}
+document.querySelectorAll('[data-tab]').forEach(b=>{if(b.classList.contains('tab2'))b.addEventListener('click',()=>setTab(b.dataset.tab))});
+function zoomImg(url){
+  const lb=document.createElement('div');lb.className='lbx';lb.innerHTML=`<img src="${url}" alt="">`;
+  const close=()=>{document.removeEventListener('keydown',k,true);lb.remove()};
+  const k=e=>{if(e.key==='Escape'){e.stopPropagation();close()}};
+  document.addEventListener('keydown',k,true);lb.addEventListener('click',close);document.body.appendChild(lb);
+}
+$('#imgBox').addEventListener('click',e=>{
+  const f=S.cur.tasks.find(t=>t.id===S.cur.focusTask);if(!f)return;
+  if(e.target.closest('#imgMain')||e.target.closest('[data-i=zoom]')){if(IMGS.has(f.id))zoomImg(IMGS.get(f.id))}
+  else if(e.target.closest('[data-i=del]')){dropImg(f.id);renderTasks()}
+});
+function attachImage(file){
+  const f=S.cur.tasks.find(t=>t.id===S.cur.focusTask);
+  if(!f){toast('Clique em uma tarefa para colocá-la em foco e cole de novo.');return}
+  const had=IMGS.has(f.id);if(had)dropImg(f.id);
+  IMGS.set(f.id,URL.createObjectURL(file));
+  setTab('img');renderTasks();toast(had?'Imagem substituída.':'Imagem vinculada à tarefa em foco.');
+}
+function imgFrom(dt){
+  if(!dt)return null;
+  for(const it of dt.items||[])if(it.kind==='file'&&it.type.startsWith('image/'))return it.getAsFile();
+  for(const f of dt.files||[])if(f.type.startsWith('image/'))return f;
+  return null;
+}
+addEventListener('paste',e=>{const f=imgFrom(e.clipboardData);if(!f)return;e.preventDefault();attachImage(f)});
+$('#notesCard').addEventListener('dragover',e=>{if(!dragId&&[...(e.dataTransfer?.types||[])].includes('Files'))e.preventDefault()});
+$('#notesCard').addEventListener('drop',e=>{const f=imgFrom(e.dataTransfer);if(f){e.preventDefault();attachImage(f)}});

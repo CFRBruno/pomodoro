@@ -23,10 +23,16 @@
    <div id="tasks"></div>
    <div class="addrow"><input type="text" class="in" id="newTask" placeholder="+ nova tarefa (Enter para adicionar)" autocomplete="off" maxlength="200"></div>
   </div>
-  <div class="card pane">
-   <h3>Anotações</h3>
-   <div class="ed"><textarea class="in" id="notes" placeholder="Escreva aqui…" spellcheck="true"></textarea><div class="caret off" id="caret" aria-hidden="true"><i></i></div></div>
-   <div class="hint"><kbd>Tab</kbd> recua · <kbd>Shift</kbd>+<kbd>Tab</kbd> desfaz · <kbd>:nome</kbd> busca emoji · <kbd>Esc</kbd> e depois <kbd>Tab</kbd> sai do campo</div>
+  <div class="card pane" id="notesCard">
+   <h3 class="tabsh"><span class="tabs2" role="tablist"><button class="tab2 on" id="tabNotes" role="tab" aria-selected="true" data-tab="notes">Anotações</button><button class="tab2" id="tabImg" role="tab" aria-selected="false" data-tab="img">Imagem<i class="dot" id="imgDot" hidden></i></button></span></h3>
+   <div id="paneNotes">
+    <div class="ed"><textarea class="in" id="notes" placeholder="Escreva aqui…" spellcheck="true"></textarea><div class="caret off" id="caret" aria-hidden="true"><i></i></div></div>
+    <div class="hint"><kbd>Tab</kbd> recua · <kbd>Shift</kbd>+<kbd>Tab</kbd> desfaz · <kbd>:nome</kbd> busca emoji · <kbd>Esc</kbd> e depois <kbd>Tab</kbd> sai do campo</div>
+   </div>
+   <div id="paneImg" hidden>
+    <div class="imgbox" id="imgBox"></div>
+    <div class="hint">Cole com <kbd>Ctrl</kbd>+<kbd>V</kbd> para vincular à tarefa em foco. As imagens ficam só na memória e somem ao recarregar a página.</div>
+   </div>
   </div>
  </section>
 </main>

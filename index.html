@@ -95,6 +95,23 @@ h3 small{letter-spacing:.04em;text-transform:none;font-weight:400;font-size:12px
 [data-theme=zen] .cb{border-radius:50%}
 .cb.on{background:var(--focus);border-color:var(--focus)}
 .cb svg{width:12px;height:12px;stroke:var(--onf);fill:none;stroke-width:4;opacity:0}.cb.on svg{opacity:1}
+.tabsh{justify-content:flex-start}
+.tabs2{display:flex;gap:6px}
+.tab2{font:inherit;letter-spacing:.2em;text-transform:uppercase;font-size:12px;font-weight:600;color:var(--dim);padding:6px 14px;border-radius:999px;position:relative;transition:background .2s,color .2s}
+[data-theme=zen] .tab2{border-radius:2px}
+.tab2:hover{color:var(--ink)}.tab2.on{background:var(--focus);color:var(--onf)}
+.dot{position:absolute;top:1px;right:3px;width:8px;height:8px;border-radius:50%;background:var(--brk);box-shadow:0 0 0 2px var(--card)}
+.imgbox{min-height:230px;display:grid;place-items:center;text-align:center}
+.imgbox figure{width:100%}
+.imgbox figure img{max-width:100%;max-height:460px;border-radius:12px;display:block;margin:0 auto;cursor:zoom-in;box-shadow:0 6px 22px #0002}
+.imgbox figcaption{margin-top:12px;font-size:14px;color:var(--dim)}
+.imgbox .row2{justify-content:center;margin-top:10px}
+.imgph{color:var(--dim);font-size:15px;line-height:1.6;border:1.5px dashed var(--line);border-radius:12px;padding:44px 24px;width:100%}
+.imgph b{color:var(--ink)}
+.thumb{width:28px;height:28px;border-radius:7px;overflow:hidden;flex:none;border:1px solid var(--line);padding:0}
+.thumb img{width:100%;height:100%;object-fit:cover;display:block}
+.lbx{position:fixed;inset:0;z-index:85;background:#000c;display:grid;place-items:center;padding:24px;cursor:zoom-out}
+.lbx img{max-width:100%;max-height:100%;border-radius:10px;box-shadow:0 10px 50px #000a}
 .grip{width:18px;height:26px;flex:none;color:var(--dim);opacity:.3;display:grid;place-items:center;border-radius:5px;transition:opacity .15s}
 .grip svg{width:14px;height:14px}
 .task:hover .grip,.grip:focus-visible{opacity:.9}
@@ -206,10 +223,16 @@ select.num{width:auto;padding:8px 12px}
    <div id="tasks"></div>
    <div class="addrow"><input type="text" class="in" id="newTask" placeholder="+ nova tarefa (Enter para adicionar)" autocomplete="off" maxlength="200"></div>
   </div>
-  <div class="card pane">
-   <h3>Anotações</h3>
-   <div class="ed"><textarea class="in" id="notes" placeholder="Escreva aqui…" spellcheck="true"></textarea><div class="caret off" id="caret" aria-hidden="true"><i></i></div></div>
-   <div class="hint"><kbd>Tab</kbd> recua · <kbd>Shift</kbd>+<kbd>Tab</kbd> desfaz · <kbd>:nome</kbd> busca emoji · <kbd>Esc</kbd> e depois <kbd>Tab</kbd> sai do campo</div>
+  <div class="card pane" id="notesCard">
+   <h3 class="tabsh"><span class="tabs2" role="tablist"><button class="tab2 on" id="tabNotes" role="tab" aria-selected="true" data-tab="notes">Anotações</button><button class="tab2" id="tabImg" role="tab" aria-selected="false" data-tab="img">Imagem<i class="dot" id="imgDot" hidden></i></button></span></h3>
+   <div id="paneNotes">
+    <div class="ed"><textarea class="in" id="notes" placeholder="Escreva aqui…" spellcheck="true"></textarea><div class="caret off" id="caret" aria-hidden="true"><i></i></div></div>
+    <div class="hint"><kbd>Tab</kbd> recua · <kbd>Shift</kbd>+<kbd>Tab</kbd> desfaz · <kbd>:nome</kbd> busca emoji · <kbd>Esc</kbd> e depois <kbd>Tab</kbd> sai do campo</div>
+   </div>
+   <div id="paneImg" hidden>
+    <div class="imgbox" id="imgBox"></div>
+    <div class="hint">Cole com <kbd>Ctrl</kbd>+<kbd>V</kbd> para vincular à tarefa em foco. As imagens ficam só na memória e somem ao recarregar a página.</div>
+   </div>
   </div>
  </section>
 </main>
@@ -226,10 +249,11 @@ const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;'
 const LS='foco.v1';
 const uid=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,7);
 const newSession=(tasks=[])=>({id:uid(),createdAt:Date.now(),endedAt:null,focusMin:0,tasks,notes:'',focusTask:null});
-const DEF=()=>({settings:{theme:'ember',total:150,periods:5,decay:10,breakAuto:true,brk:10,longBreak:20,volume:.5,sound:'sino',repeat:true,timeline:true,custom:null,autoSetup:true,customCursor:true,noCtx:true},sessions:[],log:[],cur:newSession(),timer:null});
+const DEF=()=>({settings:{theme:'ember',total:150,periods:5,decay:10,breakAuto:true,brk:10,longBreak:20,volume:.5,sound:'sino',repeat:true,timeline:true,custom:null,autoSetup:true,customCursor:true,noCtx:true,notesTab:'notes'},sessions:[],log:[],cur:newSession(),timer:null});
 let S;
 try{S=JSON.parse(localStorage.getItem(LS)||'null')}catch(e){S=null}
 if(!S||!S.settings){S=DEF()}else{const d=DEF();S.settings={...d.settings,...S.settings};S.sessions=S.sessions||[];S.log=S.log||[];S.cur=S.cur||d.cur}
+const IMGS=new Map(); // id da tarefa -> object URL (não persiste)
 let saveT;
 function save(){clearTimeout(saveT);saveT=setTimeout(saveNow,150)}
 function saveNow(){try{localStorage.setItem(LS,JSON.stringify(S))}catch(e){}}
@@ -383,7 +407,7 @@ function commit(){save();renderTimer();renderTime()}
 function archiveSession(keepTimer){
   const c=S.cur;
   if(c.focusMin>0||c.tasks.length||c.notes.trim()){c.endedAt=Date.now();S.sessions.push(c)}
-  const carry=c.tasks.filter(t=>!t.done).map(t=>({id:uid(),text:t.text,done:false}));
+  const carry=c.tasks.filter(t=>!t.done).map(t=>{const n={id:uid(),text:t.text,done:false};if(IMGS.has(t.id))IMGS.set(n.id,IMGS.get(t.id));return n});
   S.cur=newSession(carry); $('#notes').value='';
   renderTasks();
 }
@@ -473,10 +497,12 @@ const ICO_OK='<svg viewBox="0 0 24 24"><path d="M5 12l5 5 9-10"/></svg>';
 const ICO_GRIP='<svg viewBox="0 0 24 24" fill="currentColor"><circle cx="9" cy="6" r="1.6"/><circle cx="15" cy="6" r="1.6"/><circle cx="9" cy="12" r="1.6"/><circle cx="15" cy="12" r="1.6"/><circle cx="9" cy="18" r="1.6"/><circle cx="15" cy="18" r="1.6"/></svg>';
 const ICO_ED='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4z"/></svg>';
 let editingId=null,dragId=null,dropTo=null,lastTap={id:null,t:0};
+function dropImg(id){const u=IMGS.get(id);IMGS.delete(id);if(u&&![...IMGS.values()].includes(u))URL.revokeObjectURL(u)}
 function renderTasks(){
   const ts=S.cur.tasks;
   $('#tCount').textContent=ts.length?`${ts.filter(t=>t.done).length}/${ts.length}`:'';
-  $('#tasks').innerHTML=ts.length?ts.map(t=>`<div class="task${t.done?' done':''}${S.cur.focusTask===t.id&&!t.done?' on':''}" data-id="${t.id}"><button class="grip" data-a="grip" aria-label="Reordenar: arraste, ou use as setas para cima e para baixo" title="Arraste para reordenar">${ICO_GRIP}</button><button class="cb${t.done?' on':''}" data-a="done" role="checkbox" aria-checked="${t.done}" aria-label="Concluir">${ICO_OK}</button>${editingId===t.id?`<input type="text" class="in edit" value="${esc(t.text)}" maxlength="200" aria-label="Editar tarefa" autocomplete="off">`:`<button class="t" data-a="focus" title="Clique: tarefa em foco · duplo clique: editar">${esc(t.text)}</button><button class="x" data-a="edit" aria-label="Editar tarefa" title="Editar">${ICO_ED}</button>`}<button class="x" data-a="del" aria-label="Remover tarefa" title="Remover">${ICO_X}</button></div>`).join(''):'<div class="empty">Nenhuma tarefa ainda.</div>';
+  $('#tasks').innerHTML=ts.length?ts.map(t=>`<div class="task${t.done?' done':''}${S.cur.focusTask===t.id&&!t.done?' on':''}" data-id="${t.id}"><button class="grip" data-a="grip" aria-label="Reordenar: arraste, ou use as setas para cima e para baixo" title="Arraste para reordenar">${ICO_GRIP}</button><button class="cb${t.done?' on':''}" data-a="done" role="checkbox" aria-checked="${t.done}" aria-label="Concluir">${ICO_OK}</button>${editingId===t.id?`<input type="text" class="in edit" value="${esc(t.text)}" maxlength="200" aria-label="Editar tarefa" autocomplete="off">`:`<button class="t" data-a="focus" title="Clique: tarefa em foco · duplo clique: editar">${esc(t.text)}</button>${IMGS.has(t.id)?`<button class="thumb" data-a="img" title="Ver imagem" aria-label="Ver imagem vinculada"><img src="${IMGS.get(t.id)}" alt=""></button>`:''}<button class="x" data-a="edit" aria-label="Editar tarefa" title="Editar">${ICO_ED}</button>`}<button class="x" data-a="del" aria-label="Remover tarefa" title="Remover">${ICO_X}</button></div>`).join(''):'<div class="empty">Nenhuma tarefa ainda.</div>';
+  renderImg();
   const inp=$('#tasks .edit');
   if(inp){
     attachEmoji(inp);inp.focus();inp.setSelectionRange(inp.value.length,inp.value.length);
@@ -505,8 +531,9 @@ tasksEl.addEventListener('click',e=>{
     if(lastTap.id===ts[i].id&&now-lastTap.t<400){lastTap={id:null,t:0};editingId=ts[i].id;renderTasks();return}
     lastTap={id:ts[i].id,t:now};S.cur.focusTask=ts[i].id;
   }
+  else if(a==='img'){S.cur.focusTask=ts[i].id;setTab('img')}
   else if(a==='edit'){editingId=ts[i].id;renderTasks();return}
-  else if(a==='del'){if(S.cur.focusTask===ts[i].id)S.cur.focusTask=null;ts.splice(i,1)}
+  else if(a==='del'){if(S.cur.focusTask===ts[i].id)S.cur.focusTask=null;dropImg(ts[i].id);ts.splice(i,1)}
   save();renderTasks();renderTimer();
 });
 tasksEl.addEventListener('keydown',e=>{
@@ -705,6 +732,53 @@ function applyCursor(){
 }
 addEventListener('contextmenu',e=>{if(S.settings.noCtx)e.preventDefault()});
 
+
+/* ---------- imagens vinculadas às tarefas (só na memória; somem ao recarregar) ---------- */
+function setTab(t){
+  S.settings.notesTab=t;save();
+  $('#paneNotes').hidden=t!=='notes';$('#paneImg').hidden=t!=='img';
+  [['notes','#tabNotes'],['img','#tabImg']].forEach(([k,id])=>{const el=$(id);el.classList.toggle('on',t===k);el.setAttribute('aria-selected',t===k)});
+  renderImg();
+}
+function renderImg(){
+  const f=S.cur.tasks.find(t=>t.id===S.cur.focusTask&&!t.done)||S.cur.tasks.find(t=>t.id===S.cur.focusTask);
+  const has=f&&IMGS.has(f.id);
+  $('#imgDot').hidden=!(has&&S.settings.notesTab!=='img');
+  const box=$('#imgBox');
+  if(S.settings.notesTab!=='img'){return}
+  if(!f)box.innerHTML='<div class="imgph">Clique em uma tarefa para colocá-la <b>em foco</b> e depois cole uma imagem com <b>Ctrl+V</b>.</div>';
+  else if(!has)box.innerHTML=`<div class="imgph">Cole uma imagem com <b>Ctrl+V</b> para vincular a<br><b>${esc(f.text)}</b></div>`;
+  else box.innerHTML=`<figure><img src="${IMGS.get(f.id)}" alt="Imagem da tarefa ${esc(f.text)}" id="imgMain"><figcaption>${esc(f.text)}</figcaption></figure><div class="row2"><button class="btn sm" data-i="zoom">Ampliar</button><button class="btn ghost sm" data-i="del">Remover imagem</button></div>`;
+}
+document.querySelectorAll('[data-tab]').forEach(b=>{if(b.classList.contains('tab2'))b.addEventListener('click',()=>setTab(b.dataset.tab))});
+function zoomImg(url){
+  const lb=document.createElement('div');lb.className='lbx';lb.innerHTML=`<img src="${url}" alt="">`;
+  const close=()=>{document.removeEventListener('keydown',k,true);lb.remove()};
+  const k=e=>{if(e.key==='Escape'){e.stopPropagation();close()}};
+  document.addEventListener('keydown',k,true);lb.addEventListener('click',close);document.body.appendChild(lb);
+}
+$('#imgBox').addEventListener('click',e=>{
+  const f=S.cur.tasks.find(t=>t.id===S.cur.focusTask);if(!f)return;
+  if(e.target.closest('#imgMain')||e.target.closest('[data-i=zoom]')){if(IMGS.has(f.id))zoomImg(IMGS.get(f.id))}
+  else if(e.target.closest('[data-i=del]')){dropImg(f.id);renderTasks()}
+});
+function attachImage(file){
+  const f=S.cur.tasks.find(t=>t.id===S.cur.focusTask);
+  if(!f){toast('Clique em uma tarefa para colocá-la em foco e cole de novo.');return}
+  const had=IMGS.has(f.id);if(had)dropImg(f.id);
+  IMGS.set(f.id,URL.createObjectURL(file));
+  setTab('img');renderTasks();toast(had?'Imagem substituída.':'Imagem vinculada à tarefa em foco.');
+}
+function imgFrom(dt){
+  if(!dt)return null;
+  for(const it of dt.items||[])if(it.kind==='file'&&it.type.startsWith('image/'))return it.getAsFile();
+  for(const f of dt.files||[])if(f.type.startsWith('image/'))return f;
+  return null;
+}
+addEventListener('paste',e=>{const f=imgFrom(e.clipboardData);if(!f)return;e.preventDefault();attachImage(f)});
+$('#notesCard').addEventListener('dragover',e=>{if(!dragId&&[...(e.dataTransfer?.types||[])].includes('Files'))e.preventDefault()});
+$('#notesCard').addEventListener('drop',e=>{const f=imgFrom(e.dataTransfer);if(f){e.preventDefault();attachImage(f)}});
+
 /* ---------- painéis ---------- */
 const panel=$('#panel'),bd=$('#bd');let panelKind=null;
 function openPanel(k){panelKind=k;renderPanel();panel.classList.add('on');bd.classList.add('on');panel.scrollTop=0;setTimeout(()=>panel.querySelector('button,input')?.focus({preventScroll:true}),50)}
@@ -862,7 +936,7 @@ document.documentElement.dataset.theme=S.settings.theme;applyCursor();
 $('#notes').value=S.cur.notes||'';
 // recupera timer após recarregar
 if(T.status==='running'&&Date.now()>=T.endAt){const ph=phase();if(ph.k==='focus')logFocus(ph.m);T.status=T.idx>=T.plan.length-1?'finished':'await';T.endAt=0}
-renderTasks();renderTimer();renderTime();
+renderTasks();setTab(S.settings.notesTab==='img'?'img':'notes');renderTimer();renderTime();
 let worker=null;
 try{worker=new Worker(URL.createObjectURL(new Blob(['setInterval(()=>postMessage(0),250)'],{type:'text/javascript'})));worker.onmessage=tick}catch(e){setInterval(tick,250)}
 document.addEventListener('visibilitychange',tick);

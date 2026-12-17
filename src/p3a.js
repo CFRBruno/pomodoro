@@ -5,10 +5,11 @@ const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;'
 const LS='foco.v1';
 const uid=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,7);
 const newSession=(tasks=[])=>({id:uid(),createdAt:Date.now(),endedAt:null,focusMin:0,tasks,notes:'',focusTask:null});
-const DEF=()=>({settings:{theme:'ember',total:150,periods:5,decay:10,breakAuto:true,brk:10,longBreak:20,volume:.5,sound:'sino',repeat:true,timeline:true,custom:null,autoSetup:true,customCursor:true,noCtx:true},sessions:[],log:[],cur:newSession(),timer:null});
+const DEF=()=>({settings:{theme:'ember',total:150,periods:5,decay:10,breakAuto:true,brk:10,longBreak:20,volume:.5,sound:'sino',repeat:true,timeline:true,custom:null,autoSetup:true,customCursor:true,noCtx:true,notesTab:'notes'},sessions:[],log:[],cur:newSession(),timer:null});
 let S;
 try{S=JSON.parse(localStorage.getItem(LS)||'null')}catch(e){S=null}
 if(!S||!S.settings){S=DEF()}else{const d=DEF();S.settings={...d.settings,...S.settings};S.sessions=S.sessions||[];S.log=S.log||[];S.cur=S.cur||d.cur}
+const IMGS=new Map(); // id da tarefa -> object URL (não persiste)
 let saveT;
 function save(){clearTimeout(saveT);saveT=setTimeout(saveNow,150)}
 function saveNow(){try{localStorage.setItem(LS,JSON.stringify(S))}catch(e){}}
@@ -162,7 +163,7 @@ function commit(){save();renderTimer();renderTime()}
 function archiveSession(keepTimer){
   const c=S.cur;
   if(c.focusMin>0||c.tasks.length||c.notes.trim()){c.endedAt=Date.now();S.sessions.push(c)}
-  const carry=c.tasks.filter(t=>!t.done).map(t=>({id:uid(),text:t.text,done:false}));
+  const carry=c.tasks.filter(t=>!t.done).map(t=>{const n={id:uid(),text:t.text,done:false};if(IMGS.has(t.id))IMGS.set(n.id,IMGS.get(t.id));return n});
   S.cur=newSession(carry); $('#notes').value='';
   renderTasks();
 }

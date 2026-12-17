@@ -156,7 +156,7 @@ document.documentElement.dataset.theme=S.settings.theme;applyCursor();
 $('#notes').value=S.cur.notes||'';
 // recupera timer após recarregar
 if(T.status==='running'&&Date.now()>=T.endAt){const ph=phase();if(ph.k==='focus')logFocus(ph.m);T.status=T.idx>=T.plan.length-1?'finished':'await';T.endAt=0}
-renderTasks();renderTimer();renderTime();
+renderTasks();setTab(S.settings.notesTab==='img'?'img':'notes');renderTimer();renderTime();
 let worker=null;
 try{worker=new Worker(URL.createObjectURL(new Blob(['setInterval(()=>postMessage(0),250)'],{type:'text/javascript'})));worker.onmessage=tick}catch(e){setInterval(tick,250)}
 document.addEventListener('visibilitychange',tick);
