@@ -15,21 +15,22 @@ let toastT;function toast(m){const t=$('#toast');t.textContent=m;t.classList.add
 const THEMES=[['ember','Ember','terracota · neumorphism',['#C4552D','#E8A87C','#F4E9DC'],'#F4E9DC','#2A1614'],['zen','Ichigo Ichie','zen · washi',['#b03a2e','#2b2a28','#f6f1e6'],'#f6f1e6','#2b2a28'],['peach','Pêssego e menta','claro · vibrante',['#FF6B5B','#4CC9A6','#FFF8F0'],'#FFF8F0','#3a2f2a'],['night','Noite suave','escuro · âmbar',['#FFB547','#3DD6C6','#1B1F2B'],'#242938','#EDEFF5']];
 const SOUNDS=[['sino','Sino'],['marimba','Marimba'],['gota','Gota d\'água']];
 function settingsHTML(){
-  const st=S.settings,b=planBlocks(),tot=b.reduce((x,y)=>x+y,0),brk=st.breakAuto?autoBreak(tot):st.brk,maxP=clamp(Math.floor(st.total/10),2,6);
+  const st=S.settings,b=planBlocks(),tot=b.reduce((x,y)=>x+y,0),brk=st.breakAuto?autoBreak(tot):st.brk,validN=validCombos(tot);
   const totalT=tot+brk*(b.length-1)+st.longBreak;
   return `<h2>Configurações ${closeBtn}</h2>
   <div class="sec"><h4>Aparência</h4><div class="themes">${THEMES.map(t=>`<button class="th${st.theme===t[0]?' on':''}" data-theme="${t[0]}" style="background:${t[4]};color:${t[5]}"><span class="sw">${t[3].map(c=>`<i style="background:${c}"></i>`).join('')}</span><b>${t[1]}</b><small style="color:var(--dim)">${t[2]}</small></button>`).join('')}</div>
    <label class="chk" style="margin-top:14px"><input type="checkbox" id="optTl" ${st.timeline?'checked':''}> Mostrar linha do tempo dos blocos no timer</label></div>
   <div class="sec"><h4>Sessão de foco</h4>
+   <label class="chk"><input type="checkbox" id="optAutoSetup" ${st.autoSetup?'checked':''}> Ajustar o resto automaticamente ao definir o foco total</label>
    <div class="srow"><label for="sTotal">Foco total</label><input type="range" id="sTotal" min="30" max="240" step="5" value="${tot}"><output id="oTotal">${fmtMin(tot)}</output></div>
-   <div class="srow"><label for="sPer">Períodos</label><input type="range" id="sPer" min="2" max="${maxP}" step="1" value="${b.length}"><output id="oPer">${b.length}</output></div>
-   <div class="srow"><label for="sDec">Decaimento</label><input type="range" id="sDec" min="0" max="10" step="1" value="${st.custom?'':st.decay}" ${st.custom?'disabled':''}><output id="oDec">${st.custom?'—':st.decay+' min'}</output></div>
-   <div class="srow"><label for="sBrk">Intervalo</label><input type="range" id="sBrk" min="3" max="15" step="1" value="${brk}" ${st.breakAuto?'disabled':''}><output id="oBrk">${brk} min</output></div>
-   <label class="chk"><input type="checkbox" id="optAuto" ${st.breakAuto?'checked':''}> Intervalo automático (≈ 1/15 do foco, entre 3 e 15 min)</label>
+   <div class="crow"><label>Períodos</label><div class="chips" id="chPer">${[2,3,4,5,6].map(n=>`<button class="chip${b.length===n?' on':''}" data-n="${n}" ${validN[n]?'':'disabled'}>${n}</button>`).join('')}</div></div>
+   <div class="crow"><label>Decaimento</label><div class="chips" id="chDec">${[0,5,10].map(d=>`<button class="chip${!st.custom&&st.decay===d?' on':''}" data-d="${d}" ${(validN[b.length]||[]).includes(d)&&!st.custom?'':'disabled'}>${d===0?'0':d+' min'}</button>`).join('')}</div></div>
+   <div class="srow"><label for="sBrk">Intervalo</label><input type="range" id="sBrk" min="5" max="15" step="5" value="${brk}" ${st.breakAuto?'disabled':''}><output id="oBrk">${brk} min</output></div>
+   <label class="chk"><input type="checkbox" id="optAuto" ${st.breakAuto?'checked':''}> Intervalo automático (5, 10 ou 15 min conforme o foco)</label>
    <div class="srow"><label for="sLong">Pausa longa</label><input type="range" id="sLong" min="10" max="45" step="5" value="${st.longBreak}"><output id="oLong">${st.longBreak} min</output></div>
    <div class="sum">Blocos: <b>${b.join(' · ')}</b><br>Pausas: <b>${brk} min</b> · Pausa longa: <b>${st.longBreak} min</b> · Total: <b>${fmtMin(totalT)}</b></div>
-   <div class="note">Ajuste cada bloco manualmente (5 a 90 min):</div>
-   <div class="blocks" id="blk">${b.map((m,i)=>`<label>${i+1}<input class="num" type="number" min="5" max="90" step="1" value="${m}" data-i="${i}"></label>`).join('')}${st.custom?'<button class="btn ghost sm" id="bRecalc">Recalcular</button>':''}</div>
+   <div class="note">Ajuste cada bloco manualmente (múltiplos de 5, de 5 a 90 min):</div>
+   <div class="blocks" id="blk">${b.map((m,i)=>`<label>${i+1}<input class="num" type="number" min="5" max="90" step="5" value="${m}" data-i="${i}"></label>`).join('')}${st.custom?'<button class="btn ghost sm" id="bRecalc">Recalcular</button>':''}</div>
    <div class="note" id="applyNote">${T.status==='idle'&&T.idx===0?'As mudanças já valem para o timer.':'Há um timer em andamento: as mudanças valem para a próxima sessão.'}</div>
    <div class="row2"><button class="btn sm" id="bReset">Reiniciar timer com estas configurações</button><button class="btn ghost sm" id="bNew">Encerrar sessão e começar outra</button></div></div>
   <div class="sec"><h4>Aviso sonoro</h4>
@@ -37,6 +38,10 @@ function settingsHTML(){
    <div class="srow"><label for="sVol">Volume</label><input type="range" id="sVol" min="0" max="1" step="0.05" value="${st.volume}"><output id="oVol">${Math.round(st.volume*100)}%</output></div>
    <div class="row2" style="margin-bottom:12px"><button class="btn sm" id="bTest">Testar som</button></div>
    <label class="chk"><input type="checkbox" id="optRep" ${st.repeat?'checked':''}> O aviso toca por 10 s (ou até você clicar). Repetir a cada 1 min, até 3 vezes, se eu não clicar</label></div>
+  <div class="sec"><h4>Conforto</h4>
+   <label class="chk"><input type="checkbox" id="optType" ${st.typeSound?'checked':''}> Som suave ao digitar</label>
+   <label class="chk"><input type="checkbox" id="optCur" ${st.customCursor?'checked':''}> Cursor do mouse personalizado</label>
+   <label class="chk"><input type="checkbox" id="optCtx" ${st.noCtx?'checked':''}> Desativar o menu do botão direito</label></div>
   <div class="sec"><h4>Dados</h4><div class="note">Tudo fica salvo neste navegador. Exporte um backup para levar a outro dispositivo.</div>
    <div class="row2"><button class="btn sm" id="bExp">Exportar</button><button class="btn sm" id="bImp">Importar</button><button class="btn ghost sm" id="bWipe">Apagar tudo</button><input type="file" id="fImp" accept="application/json" hidden></div></div>`;
 }
@@ -48,26 +53,31 @@ function applySettings(){
 function bindSettings(){
   const st=S.settings,q=s=>panel.querySelector(s);
   const refresh=()=>{applySettings();const sc=panel.scrollTop;renderPanel();panel.scrollTop=sc};
-  panel.querySelectorAll('[data-theme]').forEach(b=>b.onclick=()=>{st.theme=b.dataset.theme;document.documentElement.dataset.theme=st.theme;save();renderPanel()});
+  panel.querySelectorAll('[data-theme]').forEach(b=>b.onclick=()=>{st.theme=b.dataset.theme;document.documentElement.dataset.theme=st.theme;applyCursor();save();renderPanel()});
   q('#optTl').onchange=e=>{st.timeline=e.target.checked;save();renderTimer()};
   const live=(id,out,fmt)=>{const i=q(id),o=q(out);i.oninput=()=>{o.textContent=fmt(+i.value)};return i};
-  const sT=live('#sTotal','#oTotal',fmtMin);sT.onchange=()=>{st.total=+sT.value;st.custom=null;st.periods=clamp(st.periods,2,clamp(Math.floor(st.total/10),2,6));refresh()};
-  const sP=live('#sPer','#oPer',v=>v);sP.onchange=()=>{const cur=planBlocks().reduce((a,b)=>a+b,0);st.total=cur;st.custom=null;st.periods=+sP.value;refresh()};
-  const sD=live('#sDec','#oDec',v=>v+' min');sD.onchange=()=>{st.decay=+sD.value;st.custom=null;refresh()};
-  const sB=live('#sBrk','#oBrk',v=>v+' min');sB.onchange=()=>{st.brk=+sB.value;refresh()};
+  const sT=live('#sTotal','#oTotal',fmtMin);
+  sT.onchange=()=>{st.total=clamp(M5(+sT.value),30,240);st.custom=null;if(st.autoSetup)Object.assign(st,autoPlan(st.total));else{const[n,d]=nearestValid(st.total,st.periods,st.decay);st.periods=n;st.decay=d}refresh()};
+  q('#optAutoSetup').onchange=e=>{st.autoSetup=e.target.checked;save();if(st.autoSetup){const F=planBlocks().reduce((a,b)=>a+b,0);st.total=F;st.custom=null;Object.assign(st,autoPlan(F));refresh()}};
+  panel.querySelectorAll('#chPer [data-n]').forEach(b=>b.onclick=()=>{const F=planBlocks().reduce((x,y)=>x+y,0);const[n,d]=nearestValid(F,+b.dataset.n,st.decay);st.total=F;st.custom=null;st.periods=n;st.decay=d;refresh()});
+  panel.querySelectorAll('#chDec [data-d]').forEach(b=>b.onclick=()=>{st.decay=+b.dataset.d;st.custom=null;refresh()});
+  const sB=live('#sBrk','#oBrk',v=>v+' min');sB.onchange=()=>{st.brk=clamp(M5(+sB.value),5,15);refresh()};
   q('#optAuto').onchange=e=>{st.breakAuto=e.target.checked;if(!st.breakAuto)st.brk=autoBreak(planBlocks().reduce((a,b)=>a+b,0));refresh()};
   const sL=live('#sLong','#oLong',v=>v+' min');sL.onchange=()=>{st.longBreak=+sL.value;refresh()};
   q('#blk').addEventListener('change',e=>{
     if(!e.target.matches('.num'))return;
-    const arr=[...q('#blk').querySelectorAll('.num')].map(i=>clamp(Math.round(+i.value)||5,5,90));
+    const arr=[...q('#blk').querySelectorAll('.num')].map(i=>clamp(M5(+i.value)||5,5,90));
     st.custom=arr;st.total=arr.reduce((a,b)=>a+b,0);st.periods=arr.length;refresh();
   });
-  const rc=q('#bRecalc');if(rc)rc.onclick=()=>{st.custom=null;st.total=clamp(st.total,30,240);st.periods=clamp(st.periods,2,6);refresh()};
+  const rc=q('#bRecalc');if(rc)rc.onclick=()=>{st.custom=null;const[n,d]=nearestValid(clamp(M5(st.total),30,240),st.periods,st.decay);st.total=clamp(M5(st.total),30,240);st.periods=n;st.decay=d;refresh()};
   q('#bReset').onclick=()=>{if((T.status==='running'||T.status==='paused')&&!confirm('Reiniciar o timer? O bloco em andamento será descartado.'))return;tReset();renderPanel();toast('Timer reiniciado.')};
   q('#bNew').onclick=()=>{newSessionClick();renderPanel()};
   panel.querySelectorAll('[data-sound]').forEach(b=>b.onclick=()=>{st.sound=b.dataset.sound;save();playSound(st.sound,st.volume);renderPanel()});
   const v=q('#sVol');v.oninput=()=>{q('#oVol').textContent=Math.round(v.value*100)+'%'};v.onchange=()=>{st.volume=+v.value;save();playSound(st.sound,st.volume)};
   q('#bTest').onclick=()=>{ac();playSound(st.sound,st.volume)};
+  q('#optType').onchange=e=>{st.typeSound=e.target.checked;save();if(st.typeSound){ac();keyTick('key')}};
+  q('#optCur').onchange=e=>{st.customCursor=e.target.checked;save();applyCursor()};
+  q('#optCtx').onchange=e=>{st.noCtx=e.target.checked;save()};
   q('#optRep').onchange=e=>{st.repeat=e.target.checked;save()};
   q('#bExp').onclick=()=>{const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([JSON.stringify(S,null,1)],{type:'application/json'}));a.download='foco-backup-'+key(new Date())+'.json';a.click()};
   q('#bImp').onclick=()=>q('#fImp').click();
@@ -128,7 +138,7 @@ function bindHist(){
 }
 
 /* ---------- início ---------- */
-document.documentElement.dataset.theme=S.settings.theme;
+document.documentElement.dataset.theme=S.settings.theme;applyCursor();
 $('#notes').value=S.cur.notes||'';
 // recupera timer após recarregar
 if(T.status==='running'&&Date.now()>=T.endAt){const ph=phase();if(ph.k==='focus')logFocus(ph.m);T.status=T.idx>=T.plan.length-1?'finished':'await';T.endAt=0}

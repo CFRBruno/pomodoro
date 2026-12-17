@@ -5,7 +5,7 @@ const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;'
 const LS='foco.v1';
 const uid=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,7);
 const newSession=(tasks=[])=>({id:uid(),createdAt:Date.now(),endedAt:null,focusMin:0,tasks,notes:'',focusTask:null});
-const DEF=()=>({settings:{theme:'ember',total:150,periods:5,decay:10,breakAuto:true,brk:10,longBreak:20,volume:.5,sound:'sino',repeat:true,timeline:true,custom:null},sessions:[],log:[],cur:newSession(),timer:null});
+const DEF=()=>({settings:{theme:'ember',total:150,periods:5,decay:10,breakAuto:true,brk:10,longBreak:20,volume:.5,sound:'sino',repeat:true,timeline:true,custom:null,autoSetup:true,customCursor:true,noCtx:true,typeSound:true},sessions:[],log:[],cur:newSession(),timer:null});
 let S;
 try{S=JSON.parse(localStorage.getItem(LS)||'null')}catch(e){S=null}
 if(!S||!S.settings){S=DEF()}else{const d=DEF();S.settings={...d.settings,...S.settings};S.sessions=S.sessions||[];S.log=S.log||[];S.cur=S.cur||d.cur}
@@ -16,13 +16,32 @@ addEventListener('pagehide',saveNow);
 
 /* ---------- plano da sessão ---------- */
 const clamp=(v,a,b)=>Math.min(b,Math.max(a,v));
-function calcBlocks(F,N,s){
-  const maxS=N>1?Math.max(0,Math.floor((F/N-5)*2/(N-1))):0; s=Math.min(s,maxS);
-  const a=F/N+s*(N-1)/2;
-  const b=Array.from({length:N},(_,i)=>Math.max(5,Math.round(a-s*i)));
-  b[0]+=F-b.reduce((x,y)=>x+y,0); return b;
+const M5=v=>5*Math.round(v/5);
+function exactBlocks(F,N,s){ // progressão aritmética só com múltiplos de 5 (ou null)
+  const a=F/N+s*(N-1)/2,b=Array.from({length:N},(_,i)=>a-s*i);
+  return b.every(x=>Number.isInteger(x)&&x%5===0&&x>=10)?b:null;
 }
-const autoBreak=F=>clamp(Math.round(F/15),3,15);
+function calcBlocks(F,N,s){
+  const e=exactBlocks(F,N,s);if(e)return e;
+  const ideal=Array.from({length:N},(_,i)=>F/N+s*(N-1)/2-s*i),fl=ideal.map(x=>Math.max(10,Math.floor(x/5)*5));
+  let rem=Math.round((F-fl.reduce((x,y)=>x+y,0))/5);
+  while(rem>0){let k=0;ideal.forEach((x,i)=>{if(x-fl[i]>ideal[k]-fl[k])k=i});fl[k]+=5;rem--}
+  while(rem<0){let k=0;fl.forEach((x,i)=>{if(x>fl[k])k=i});if(fl[k]<=10)break;fl[k]-=5;rem++}
+  return fl;
+}
+function validCombos(F){const m={};for(let N=2;N<=6;N++)for(const s of[0,5,10])if(exactBlocks(F,N,s))(m[N]=m[N]||[]).push(s);return m}
+function nearestValid(F,N,s){
+  const v=validCombos(F);let best=null,bc=1e9;
+  for(const n in v)for(const d of v[n]){const c=Math.abs(n-N)*3+Math.abs(d-s)/5;if(c<bc){bc=c;best=[+n,d]}}
+  return best||[2,0];
+}
+function autoPlan(F){
+  const Nt=F<=45?2:F<=75?3:F<=110?4:F<=190?5:6,st=F/Nt>=40?5:F/Nt>=25?10:5,v=validCombos(F);let best=null,bc=1e9;
+  for(const n in v)for(const d of v[n]){const first=exactBlocks(F,+n,d)[0];const c=Math.abs(n-Nt)*2+Math.abs(d-(F/Nt>=20?10:5))/5+(first>60?(first-60)/5:0)+(exactBlocks(F,+n,d)[+n-1]<15?.5:0)-d*.01;if(c<bc){bc=c;best=[+n,d]}}
+  const [N,s]=best||[2,0];
+  return{periods:N,decay:s,breakAuto:true,longBreak:clamp(5*Math.round(F/7.5/5),10,45)};
+}
+const autoBreak=F=>clamp(5*Math.round(F/75),5,15);
 function planBlocks(st=S.settings){return st.custom&&st.custom.length?st.custom.slice():calcBlocks(st.total,st.periods,st.decay)}
 function buildPhases(st=S.settings){
   const b=planBlocks(st),brk=st.breakAuto?autoBreak(b.reduce((x,y)=>x+y,0)):st.brk,ph=[];
@@ -32,6 +51,12 @@ function buildPhases(st=S.settings){
 const fmtMin=m=>{m=Math.round(m);const h=Math.floor(m/60),r=m%60;return h?(r?`${h}h${String(r).padStart(2,'0')}`:`${h}h`):`${m} min`};
 const mmss=ms=>{const s=Math.max(0,Math.ceil(ms/1000));return String(Math.floor(s/60)).padStart(2,'0')+':'+String(s%60).padStart(2,'0')};
 
+(function sanitize(){
+  const st=S.settings;
+  st.total=clamp(M5(st.total),30,240);st.brk=clamp(M5(st.brk),5,15);st.longBreak=clamp(M5(st.longBreak),10,45);
+  if(st.custom&&st.custom.length)st.custom=st.custom.map(x=>clamp(M5(x),5,90));
+  else{st.custom=null;st.decay=[0,5,10].includes(st.decay)?st.decay:M5(st.decay);const [N,s]=nearestValid(st.total,st.periods,st.decay);st.periods=N;st.decay=s}
+})();
 /* ---------- timer ---------- */
 function freshTimer(){return{plan:buildPhases(),idx:0,status:'idle',endAt:0,rem:0}}
 if(!S.timer||!S.timer.plan||!S.timer.plan.length)S.timer=freshTimer();
